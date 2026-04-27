@@ -2,7 +2,7 @@ from fastmcp import FastMCP
 from fastmcp.tools import FunctionTool
 from fast_common import ToolsInfo
 import inspect
-from typing import get_type_hints
+from typing import get_type_hints, Literal
 from functools import wraps, update_wrapper
 
 def unpack_model(model_class):
@@ -52,6 +52,7 @@ def unpack_model(model_class):
     return decorator
 
 class McpMgr:
+    MCP_TRANSPORT = Literal["stdio", "sse", "streamable-http"]
     def __init__(self):
         self.mcp = FastMCP(name="vscode mcp_server", version="0.0.0")
         pass
@@ -74,10 +75,21 @@ class McpMgr:
         for tool_info in tools_info:
             self.add_tool_dynamic(tool_info)
 
-    def run(self):
-        # 自行确定，目前暂时写死
-        self.mcp.run(transport="streamable-http", host="0.0.0.0", port=40001)
+    def run(self, port: int|None = None):
+        """ 
+        使用streamable-http启动mcp服务，其他的方式(sse, stdio等通过run_mcp_service实现)
+        """
+        mcp_port = port
+        if mcp_port is None:
+            mcp_port = 10086
+        self.mcp.run(transport="streamable-http", host="0.0.0.0", port=mcp_port)
     
     def delete_tool(self, name: str):
         self.mcp.remove_tool(name)
         return
+    
+    def run_mcp_service(self, transport: MCP_TRANSPORT, port:int|None = None):
+        if transport == "stdio":
+            self.mcp.run(transport=transport)
+        else:
+            self.mcp.run(transport=transport, host="0.0.0.0", port=port)

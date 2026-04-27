@@ -25,6 +25,6 @@ class FastapiMgr:
             FastapiMgr._add_route(new_router, toolInfo)
         self.api.include_router(router=new_router)
 
-    def startServer(self):
+    def startServer(self, port: int):
         # 自行确定，目前暂时写死
-        uvicorn.run(app=self.api, host="0.0.0.0", port=10030)
+        uvicorn.run(app=self.api, host="0.0.0.0", port=port)
