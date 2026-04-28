@@ -40,9 +40,9 @@ def unpack_model(model_class):
         new_sig = inspect.Signature(parameters)
         # 创建包装函数
         @wraps(func)
-        async def wrapper(*args, **kwargs):
+        async def wrapper(**kwargs):
             # 这里直接调用原函数，参数验证由 MCP 服务器处理
-            return await func(*args, **kwargs)
+            return await func(**kwargs)
         # 使用 update_wrapper 来保留更多属性
         wrapper = update_wrapper(wrapper, func)
         # 更新签名和注解
@@ -66,7 +66,7 @@ class McpMgr:
             ModelType = tool_info.param_model
             @unpack_model(ModelType)
             async def callback_func(**params):
-                return await tool_info.callback(**params)
+                return await tool_info.callback(ModelType.model_validate(params))
             self.mcp.tool(name_or_fn=callback_func, name=tool_info.name, description=tool_info.description)
         else:
             self.mcp.tool(name_or_fn=tool_info.callback, name=tool_info.name, description=tool_info.description)

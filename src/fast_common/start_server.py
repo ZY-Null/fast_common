@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 from fast_common import McpMgr, FastapiMgr
+from fast_common.public import ApiRouterInfo
 import json
 from datetime import datetime
 import os
@@ -46,25 +47,24 @@ def is_root():
     return euid == 0  # 检查有效用户 ID (EUID)
 
 
-def mcp_main(args: McpServiceType):
+def mcp_main(args: McpServiceType, routers: list[ApiRouterInfo]):
     mcp_instance = McpMgr()
     """ get all mcp intf """
+    for router in routers:
+        mcp_instance.load_tools_info(router.tools)
+        
     mcp_instance.run_mcp_service(*args.model_dump().values())
 
 
-def service_main(service_port: int|None):
+def service_main(service_port: int|None, routers: list[ApiRouterInfo]):
     server = FastapiMgr()
     """ get all mcp intf """
+    for router in routers:
+        server.load_tools_router(router)
     server.startServer(port=service_port)
 
 
-def run_service(args: ServiceArgs):
-    if args.service_type == "api":
-        service_main(args.api_args.service_port)
-    elif args.service_type == "mcp":
-        mcp_main(args.mcp_args)
-
-def main():
+def _run_service(args: ServiceArgs, routers: list[ApiRouterInfo]):
     if is_root():
         print(
             "\033[1;31;47mError: It is said that you run this program with root-authority.\033[0m"
@@ -75,10 +75,19 @@ def main():
             "\033[1;31;47mError: You should run this program as an regular user!\033[0m"
         )
         exit(1)
+    if args.service_type == "api":
+        service_main(args.api_args.service_port, routers)
+    elif args.service_type == "mcp":
+        mcp_main(args.mcp_args, routers)
+
+def run_service(routers: list[ApiRouterInfo]| None = None):
     args = parser_input_param()
     print(args.model_dump_json(indent=4, ensure_ascii=False))
-    run_service(args)
+    arg_routers = []
+    if routers != None:
+        arg_routers = routers
+    _run_service(args, arg_routers)
 
 
 if __name__ == "__main__":
-    main()
+    run_service()

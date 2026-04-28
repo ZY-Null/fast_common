@@ -35,3 +35,18 @@ class ApiRouterInfo:
                 self.tools.append(toolInfo)
             return func
         return decorator
+    
+    def register_tool_unpack(self, tool_name: str, method: HTTP_REQ_TYPE, url: str, tool_description: str, arg_model: Type[BaseModel]):
+        def decorator(func: Callable):
+            if all(tool.name != tool_name for tool in self.tools):
+                toolInfo: ToolsInfo = ToolsInfo(
+                    method=method,
+                    url=url,
+                    name=tool_name,
+                    description=tool_description,
+                    param_model=arg_model,
+                    callback=func
+                )
+                self.tools.append(toolInfo)
+            return func
+        return decorator
