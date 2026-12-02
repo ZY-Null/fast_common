@@ -155,24 +155,43 @@ run_service([router])
 ## 测试
 
 ```bash
-uv sync                       # 装 dev 依赖（pytest / pytest-asyncio）
-uv run pytest test/test_api.py -v   # FastAPI 侧
-uv run pytest test/test_mcp.py -v   # MCP 侧
-uv run pytest -q                    # 全部
+uv sync                                  # 装 dev 依赖（pytest / pytest-asyncio）
+uv run pytest -q                         # 单元测试（进程内，默认）
+uv run pytest -q -m e2e                  # 端到端测试（真实启动服务）
+uv run pytest -q -m ""                   # 全部
 ```
 
-两个文件都直接加载 `examples/fast_common_base.py` 里的 `router`，不另造夹具数据：
+分两层，分别回答不同的问题：
 
-- `test/test_api.py`：用 `TestClient` 打三个路由，覆盖扁平 body 是否生效、
-  缺必填字段是否 422、用 query 传参是否被拒、编码参数是否生效、
-  openapi 里 `read-file-unpack` 是否只有 requestBody 而没有 query 参数
-- `test/test_mcp.py`：用 fastmcp 的 `Client` 走内存传输，覆盖 tool 是否注册、
-  `readFile_unpack` 的入参 schema 是否扁平（`file_path`/`encoding`，required 只有前一个）、
-  能否真正调用成功、缺必填参数是否报 `ToolError`，以及 host/IP 收集这两个工具函数
+进程内（`test/test_api.py`、`test/test_mcp.py`，20 个用例）
+直接 import `examples/fast_common_base.py` 的 router，用 `TestClient` 和
+fastmcp 的内存 `Client` 打。快（3 秒内），覆盖路由注册、扁平入参、必填校验、
+openapi/schema 形状这些纯逻辑。
 
-`test_unpack_body_is_flat_not_nested` / `test_unpack_rejects_query_params` 是给
-`in_body` 那个坑留的回归用例：把 `@unpack_model(ModelType, in_body=True)` 改回
-`@unpack_model(ModelType)`，这两个连同另外 4 个用例会一起失败。
+端到端（`test/test_e2e_api.py`、`test/test_e2e_mcp.py`，45 个用例）
+用 `subprocess` 真实启动 `examples/fast_common_calc.py`，等端口就绪后
+用 `httpx` / fastmcp `Client` 连上去。覆盖的是
+命令行参数解析 -> uvicorn 监听 -> 协议握手 -> 参数传输 -> 业务函数 -> 序列化 / 错误传播
+这一整条链路，断言的就是真实客户端会收到的响应。
+
+`examples/fast_common_calc.py` 是这套 e2e 的被测对象：加减乘除 + 字符串拼接
+（`/calc/add`、`/calc/sub`、`/calc/mul`、`/calc/div`、`/calc/concat`、`/calc/ping`），
+同一个 router 既能 `api 8000` 起 REST，也能 `mcp streamable-http 10086` 起 MCP。
+业务函数做真实计算而不是返回常量，所以断言能真的校验参数有没有正确送达。
+
+几处刻意的设计：
+
+- 端口用 `bind(("127.0.0.1", 0))` 现取，避免写死端口在并行/CI 上撞车
+- 服务用 `start_new_session=True` 起在独立进程组，teardown 按进程组收，
+  失败时把服务自身的 stdout/stderr 一起打出来方便定位
+- e2e API 的 `httpx.Client` 禁用了 keep-alive 复用（`max_keepalive_connections=0`）：
+  uvicorn 在未捕获异常（500）之后会 RST 掉那条连接，复用会得到 `ReadError`，
+  那是 uvicorn 的行为，不是被测代码的问题
+- `-m e2e` 用例默认不跑（`addopts = "-m 'not e2e'"`），CI 里想跑就显式加 `-m ""`
+
+回归有效性：把 `@unpack_model(ModelType, in_body=True)` 改回 `@unpack_model(ModelType)`，
+e2e API 会有 17 个用例失败（扁平 body 变成 query、422 和 500 全部错位）；
+把 MCP 侧的展开去掉，e2e MCP 整体报错。这两组用例不是摆设。
 
 
 ## 与 icenter `api_collect/src/fast_common` 的同步记录
