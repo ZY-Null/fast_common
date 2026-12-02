@@ -152,6 +152,29 @@ run_service([router])
 注意：当前 `mcp_main` 只把 `transport`、`port` 透传给 `run_mcp_service`，
 `host` 还没有做成命令行参数，只能用默认的 `0.0.0.0`。
 
+## 测试
+
+```bash
+uv sync                       # 装 dev 依赖（pytest / pytest-asyncio）
+uv run pytest test/test_api.py -v   # FastAPI 侧
+uv run pytest test/test_mcp.py -v   # MCP 侧
+uv run pytest -q                    # 全部
+```
+
+两个文件都直接加载 `examples/fast_common_base.py` 里的 `router`，不另造夹具数据：
+
+- `test/test_api.py`：用 `TestClient` 打三个路由，覆盖扁平 body 是否生效、
+  缺必填字段是否 422、用 query 传参是否被拒、编码参数是否生效、
+  openapi 里 `read-file-unpack` 是否只有 requestBody 而没有 query 参数
+- `test/test_mcp.py`：用 fastmcp 的 `Client` 走内存传输，覆盖 tool 是否注册、
+  `readFile_unpack` 的入参 schema 是否扁平（`file_path`/`encoding`，required 只有前一个）、
+  能否真正调用成功、缺必填参数是否报 `ToolError`，以及 host/IP 收集这两个工具函数
+
+`test_unpack_body_is_flat_not_nested` / `test_unpack_rejects_query_params` 是给
+`in_body` 那个坑留的回归用例：把 `@unpack_model(ModelType, in_body=True)` 改回
+`@unpack_model(ModelType)`，这两个连同另外 4 个用例会一起失败。
+
+
 ## 与 icenter `api_collect/src/fast_common` 的同步记录
 
 - `unpack_model` 从 `mcp_mgr.py` 移到 `public.py`，并由 `fast_common` 顶层导出
