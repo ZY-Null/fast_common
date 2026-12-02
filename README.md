@@ -23,6 +23,10 @@ uv sync            # 或 uv pip install -e .
 
 测试另需 `pytest`、`pytest-asyncio`、`httpx2`（在 dev 依赖组里）。
 
+Python：`requires-python = ">=3.13"`，`.python-version` 钉在 `3.14`。
+3.13.13 和 3.14.5 / 3.14.10 上都跑过全量用例。3.11/3.12 不再保证可用
+（锁文件里已经不再保留 cp311/cp312 的 wheel）。
+
 关于 `httpx` / `httpx2`：新版这一栈已经整体切到 `httpx2`
 （`mcp` 2.x、`starlette` 1.x 的 `TestClient` 都用它，源码里是
 `import httpx2 as httpx`），装完之后环境里不会再有旧的 `httpx`。

@@ -3,7 +3,7 @@ name = "fast-common"
 version = "0.2.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.165.0",
     "fastmcp>=4.2.6,<5",
