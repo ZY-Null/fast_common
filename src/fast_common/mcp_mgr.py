@@ -114,8 +114,28 @@ class McpMgr:
         self.mcp.run(transport="streamable-http", host=host, port=mcp_port)
     
     def delete_tool(self, name: str):
-        self.mcp.remove_tool(name)
-        return
+        """移除一个已注册的 tool。
+
+        fastmcp 2.x 在 FastMCP 上直接暴露 remove_tool；3.x/4.x 把注册表搬到
+        provider 里，入口变成 provider.remove_tool(name, version=None)。
+        两种都试一下，避免升级依赖后这个方法静默失效。
+        """
+        remover = getattr(self.mcp, "remove_tool", None)
+        if callable(remover):
+            remover(name)
+            return
+        provider = getattr(self.mcp, "_local_provider", None)
+        if provider is not None and callable(getattr(provider, "remove_tool", None)):
+            provider.remove_tool(name)
+            return
+        tool_manager = getattr(self.mcp, "_tool_manager", None)
+        if tool_manager is not None and callable(getattr(tool_manager, "remove_tool", None)):
+            tool_manager.remove_tool(name)
+            return
+        raise RuntimeError(
+            f"this fastmcp version exposes no way to remove a tool (tried "
+            f"FastMCP.remove_tool / _local_provider / _tool_manager)"
+        )
     
     def run_mcp_service(self, transport: MCP_TRANSPORT, port:int|None = None, host: str = "0.0.0.0"):
         if transport == "stdio":

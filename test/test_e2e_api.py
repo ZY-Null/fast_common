@@ -7,7 +7,7 @@
 单独运行：uv run pytest test/test_e2e_api.py -v
 """
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 pytestmark = pytest.mark.e2e

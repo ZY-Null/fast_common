@@ -34,6 +34,14 @@ async def tool_text(url, name, arguments):
     return block.text
 
 
+def input_schema(tool) -> dict:
+    """取 tool 的入参 schema（MCP SDK v2 用 input_schema，旧版本是 inputSchema）。"""
+    schema = getattr(tool, "input_schema", None)
+    if schema is None:
+        schema = tool.inputSchema  # fastmcp 2.x / MCP SDK v1
+    return schema
+
+
 EXPECTED_TOOLS = {"calc_add", "calc_sub", "calc_mul", "calc_div", "calc_concat", "calc_ping"}
 
 
@@ -54,7 +62,7 @@ async def test_tools_listed_over_http(tools):
 )
 async def test_tool_input_schemas_are_flat(tools, name, props, required):
     """无论 register_tool 还是 register_tool_unpack，MCP 侧都应是扁平入参。"""
-    schema = tools[name].inputSchema
+    schema = input_schema(tools[name])
     assert list(schema.get("properties", {})) == props
     assert schema.get("required") == required
     for nested in ("req_body", "operands"):
@@ -63,7 +71,7 @@ async def test_tool_input_schemas_are_flat(tools, name, props, required):
 
 async def test_concat_schema_array_type(tools):
     """list[str] 字段应被描述成 JSON array，而不是被拍平成字符串。"""
-    parts = tools["calc_concat"].inputSchema["properties"]["parts"]
+    parts = input_schema(tools["calc_concat"])["properties"]["parts"]
     assert parts["type"] == "array"
     assert parts["items"]["type"] == "string"
 

@@ -9,10 +9,25 @@
 ## 安装
 
 ```bash
-uv pip install -e .
+uv sync            # 或 uv pip install -e .
 ```
 
-依赖：`fastapi`、`fastmcp`、`pydantic`、`uvicorn`。
+依赖（下限即当前验证通过的版本）：
+
+| 包 | 版本 | 说明 |
+| --- | --- | --- |
+| `fastapi` | >= 0.165.0 | 走 starlette 1.x |
+| `fastmcp` | >= 4.2.6,< 5 | 基于 mcp SDK 2.x |
+| `pydantic` | >= 2.14.4 | |
+| `uvicorn` | >= 0.55.0 | |
+
+测试另需 `pytest`、`pytest-asyncio`、`httpx2`（在 dev 依赖组里）。
+
+关于 `httpx` / `httpx2`：新版这一栈已经整体切到 `httpx2`
+（`mcp` 2.x、`starlette` 1.x 的 `TestClient` 都用它，源码里是
+`import httpx2 as httpx`），装完之后环境里不会再有旧的 `httpx`。
+所以业务代码和测试都直接 `import httpx2 as httpx`，不要写 `import httpx`，
+否则在新环境里是 ImportError。
 
 ## 快速开始
 
@@ -107,6 +122,10 @@ async def my_tool(**params):
 | `run_mcp_service(transport, port=None, host="0.0.0.0")` | `stdio` / `sse` / `streamable-http` 三选一 |
 | `delete_tool(name)` | 运行时移除 tool |
 
+`delete_tool` 在 fastmcp 2.x / 3.x / 4.x 上都能用：优先调 `FastMCP.remove_tool`，
+没有就退到 `_local_provider.remove_tool`（3.x/4.x 把注册表搬进了 provider），
+再退到 `_tool_manager.remove_tool`；三条路都没有时抛 `RuntimeError` 而不是静默失败。
+
 `host` 默认 `0.0.0.0`。当监听 `0.0.0.0`、`::`、`localhost`、`127.0.0.1`、`::1` 时，
 启动前会额外把本机各网卡的访问地址打印出来，方便直接复制给客户端：
 
@@ -170,7 +189,7 @@ openapi/schema 形状这些纯逻辑。
 
 端到端（`test/test_e2e_api.py`、`test/test_e2e_mcp.py`，45 个用例）
 用 `subprocess` 真实启动 `examples/fast_common_calc.py`，等端口就绪后
-用 `httpx` / fastmcp `Client` 连上去。覆盖的是
+用 `httpx2` / fastmcp `Client` 连上去。覆盖的是
 命令行参数解析 -> uvicorn 监听 -> 协议握手 -> 参数传输 -> 业务函数 -> 序列化 / 错误传播
 这一整条链路，断言的就是真实客户端会收到的响应。
 
@@ -184,7 +203,7 @@ openapi/schema 形状这些纯逻辑。
 - 端口用 `bind(("127.0.0.1", 0))` 现取，避免写死端口在并行/CI 上撞车
 - 服务用 `start_new_session=True` 起在独立进程组，teardown 按进程组收，
   失败时把服务自身的 stdout/stderr 一起打出来方便定位
-- e2e API 的 `httpx.Client` 禁用了 keep-alive 复用（`max_keepalive_connections=0`）：
+- e2e API 的 `httpx2.Client` 禁用了 keep-alive 复用（`max_keepalive_connections=0`）：
   uvicorn 在未捕获异常（500）之后会 RST 掉那条连接，复用会得到 `ReadError`，
   那是 uvicorn 的行为，不是被测代码的问题
 - `-m e2e` 用例默认不跑（`addopts = "-m 'not e2e'"`），CI 里想跑就显式加 `-m ""`
@@ -193,6 +212,37 @@ openapi/schema 形状这些纯逻辑。
 e2e API 会有 17 个用例失败（扁平 body 变成 query、422 和 500 全部错位）；
 把 MCP 侧的展开去掉，e2e MCP 整体报错。这两组用例不是摆设。
 
+
+## 依赖大版本升级记录（fastapi 0.128→0.165 / fastmcp 2.14→4.2）
+
+升级后全部 65 个用例通过，且 `-W error::DeprecationWarning` 下也干净。
+实际踩到的差异只有四处，其余 API 保持兼容：
+
+1. `httpx` → `httpx2`
+   `mcp` 2.x 直接依赖 `httpx2`，`starlette` 1.x 的 `TestClient` 里写的是
+   `import httpx2 as httpx`（找不到才回落旧包）。升完之后环境里没有 `httpx` 了，
+   任何 `import httpx` 都会 ImportError，测试代码统一改成 `import httpx2 as httpx`。
+
+2. `FastMCP.remove_tool` 没了
+   fastmcp 3.x/4.x 把 tool 注册表从 `_tool_manager` 搬到了 provider，
+   `remove_tool` 只剩在 `mcp._local_provider` 上。`McpMgr.delete_tool` 因此改成
+   三条路依次尝试（见上文），同时支持 2.x 和 3.x/4.x。
+
+3. MCP SDK v2 把 `Tool.inputSchema` 改名 `input_schema`
+   fastmcp 只在旧名上留了弃用兼容层（访问会打 `FastMCPDeprecationWarning`）。
+   测试里改成读 `input_schema`，并对旧版本保留 `inputSchema` 回落。
+   另外注意服务端 `mcp.list_tools()` 返回的是 fastmcp 的 `FunctionTool`（字段叫
+   `parameters`），只有**客户端** `Client.list_tools()` 拿到的才是协议层
+   `mcp.types.Tool`（字段叫 `input_schema`）。断言协议形状要用客户端那一侧。
+
+4. `mcp._tool_manager` 不存在了
+   测试原来用它枚举已注册 tool，改成公开的 `await mcp.list_tools()`。
+
+确认没变的：`FunctionTool.from_function(fn, name=, description=)`、
+`FastMCP.tool(name_or_fn=, name=, description=)`、`FastMCP.run(transport=, host=, port=)`、
+`stdio`/`sse`/`streamable-http` 三种传输（`sse` 在 4.2.6 上实测仍可用）、
+FastAPI 的 `add_api_route(name=, path=, endpoint=, methods=, description=)`、
+`TestClient`，以及 `unpack_model` 那套 `__signature__` 改写。
 
 ## 与 icenter `api_collect/src/fast_common` 的同步记录
 
