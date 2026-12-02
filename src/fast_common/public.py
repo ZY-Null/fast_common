@@ -68,7 +68,7 @@ class ToolsInfo:
     name: str
     description: str
     callback: Callable[[any], any]
-    param_model: Optional[Type[BaseModel]]
+    param_model: Optional[Type[BaseModel]] = None
 
 
 @dataclass
