@@ -8,6 +8,7 @@ import os
 from pydantic import BaseModel
 from typing import Literal
 from sys import argv as input_param
+import sys
 from itertools import zip_longest
 
 
@@ -82,7 +83,8 @@ def _run_service(args: ServiceArgs, routers: list[ApiRouterInfo]):
 
 def run_service(routers: list[ApiRouterInfo]| None = None):
     args = parser_input_param()
-    print(args.model_dump_json(indent=4, ensure_ascii=False))
+    # stdio 传输下 stdout 是 MCP 协议通道，任何非协议输出都必须走 stderr
+    print(args.model_dump_json(indent=4, ensure_ascii=False), file=sys.stderr)
     arg_routers = []
     if routers != None:
         arg_routers = routers

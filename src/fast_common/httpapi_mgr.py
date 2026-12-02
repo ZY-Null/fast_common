@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter
 from fast_common import ToolsInfo, ApiRouterInfo
+from fast_common.public import unpack_model
 import uvicorn
 from pydantic import validate_call
 
@@ -12,8 +13,9 @@ class FastapiMgr:
     def _add_route(router: APIRouter, toolInfo: ToolsInfo):
         if toolInfo.param_model is not None:
             ModelType = toolInfo.param_model
-            async def callback_func(params: ModelType):
-                return await toolInfo.callback(**params.model_dump())
+            @unpack_model(ModelType, in_body=True)
+            async def callback_func(**params):
+                return await toolInfo.callback(ModelType.model_validate(params))
             router.add_api_route(name=toolInfo.name, path=toolInfo.url, endpoint=callback_func, methods=[toolInfo.method], description=toolInfo.description)
         else:
             router.add_api_route(name=toolInfo.name, path=toolInfo.url, endpoint=toolInfo.callback, methods=[toolInfo.method], description=toolInfo.description)
