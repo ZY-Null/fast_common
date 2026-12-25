@@ -42,7 +42,7 @@ def input_schema(tool) -> dict:
     return schema
 
 
-EXPECTED_TOOLS = {"calc_add", "calc_sub", "calc_mul", "calc_div", "calc_concat", "calc_ping"}
+EXPECTED_TOOLS = {"calc_calc_add", "calc_calc_sub", "calc_calc_mul", "calc_calc_div", "calc_calc_concat", "calc_calc_ping"}
 
 
 async def test_tools_listed_over_http(tools):
@@ -52,12 +52,12 @@ async def test_tools_listed_over_http(tools):
 @pytest.mark.parametrize(
     ("name", "props", "required"),
     [
-        ("calc_add", ["a", "b"], ["a", "b"]),
-        ("calc_sub", ["a", "b"], ["a", "b"]),
-        ("calc_mul", ["a", "b"], ["a", "b"]),
-        ("calc_div", ["a", "b"], ["a", "b"]),
-        ("calc_concat", ["parts", "sep"], ["parts"]),
-        ("calc_ping", [], None),
+        ("calc_calc_add", ["a", "b"], ["a", "b"]),
+        ("calc_calc_sub", ["a", "b"], ["a", "b"]),
+        ("calc_calc_mul", ["a", "b"], ["a", "b"]),
+        ("calc_calc_div", ["a", "b"], ["a", "b"]),
+        ("calc_calc_concat", ["parts", "sep"], ["parts"]),
+        ("calc_calc_ping", [], None),
     ],
 )
 async def test_tool_input_schemas_are_flat(tools, name, props, required):
@@ -71,7 +71,7 @@ async def test_tool_input_schemas_are_flat(tools, name, props, required):
 
 async def test_concat_schema_array_type(tools):
     """list[str] 字段应被描述成 JSON array，而不是被拍平成字符串。"""
-    parts = input_schema(tools["calc_concat"])["properties"]["parts"]
+    parts = input_schema(tools["calc_calc_concat"])["properties"]["parts"]
     assert parts["type"] == "array"
     assert parts["items"]["type"] == "string"
 
@@ -79,13 +79,13 @@ async def test_concat_schema_array_type(tools):
 @pytest.mark.parametrize(
     ("name", "arguments", "expected"),
     [
-        ("calc_add", {"a": 1, "b": 2}, "3.0"),
-        ("calc_add", {"a": -1.5, "b": 0.5}, "-1.0"),
-        ("calc_sub", {"a": 5, "b": 2}, "3.0"),
-        ("calc_mul", {"a": 3, "b": 4}, "12.0"),
-        ("calc_div", {"a": 8, "b": 2}, "4.0"),
-        ("calc_concat", {"parts": ["a", "b"], "sep": "-"}, "a-b"),
-        ("calc_concat", {"parts": ["x", "y"]}, "xy"),
+        ("calc_calc_add", {"a": 1, "b": 2}, "3.0"),
+        ("calc_calc_add", {"a": -1.5, "b": 0.5}, "-1.0"),
+        ("calc_calc_sub", {"a": 5, "b": 2}, "3.0"),
+        ("calc_calc_mul", {"a": 3, "b": 4}, "12.0"),
+        ("calc_calc_div", {"a": 8, "b": 2}, "4.0"),
+        ("calc_calc_concat", {"parts": ["a", "b"], "sep": "-"}, "a-b"),
+        ("calc_calc_concat", {"parts": ["x", "y"]}, "xy"),
     ],
 )
 async def test_tool_calls_over_http(calc_mcp_url, name, arguments, expected):
@@ -93,18 +93,18 @@ async def test_tool_calls_over_http(calc_mcp_url, name, arguments, expected):
 
 
 async def test_ping_tool_over_http(calc_mcp_url):
-    result = await call_tool(calc_mcp_url, "calc_ping", {})
+    result = await call_tool(calc_mcp_url, "calc_calc_ping", {})
     assert result.structured_content == {"status": "ok", "service": "calc"}
 
 
 async def test_division_by_zero_raises_tool_error(calc_mcp_url):
     with pytest.raises(ToolError):
-        await call_tool(calc_mcp_url, "calc_div", {"a": 1, "b": 0})
+        await call_tool(calc_mcp_url, "calc_calc_div", {"a": 1, "b": 0})
 
 
 async def test_missing_required_argument_raises_tool_error(calc_mcp_url):
     with pytest.raises(ToolError):
-        await call_tool(calc_mcp_url, "calc_add", {"a": 1})
+        await call_tool(calc_mcp_url, "calc_calc_add", {"a": 1})
 
 
 async def test_unknown_tool_raises(calc_mcp_url):
@@ -115,5 +115,5 @@ async def test_unknown_tool_raises(calc_mcp_url):
 async def test_server_survives_a_failing_call(calc_mcp_url):
     """一次失败的 tool 调用不该影响后续请求。"""
     with pytest.raises(ToolError):
-        await call_tool(calc_mcp_url, "calc_div", {"a": 1, "b": 0})
-    assert await tool_text(calc_mcp_url, "calc_add", {"a": 2, "b": 3}) == "5.0"
+        await call_tool(calc_mcp_url, "calc_calc_div", {"a": 1, "b": 0})
+    assert await tool_text(calc_mcp_url, "calc_calc_add", {"a": 2, "b": 3}) == "5.0"

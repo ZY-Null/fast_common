@@ -4,7 +4,10 @@ from fast_common import ToolsInfo
 from typing import Literal
 from fast_common.public import unpack_model
 import ipaddress
+import logging
 import socket
+
+logger = logging.getLogger(__name__)
 
 # 特殊监听地址：仅当以这些地址监听时，才额外打印各网卡的访问地址
 _SPECIAL_LISTEN_HOSTS = {"0.0.0.0", "::", "localhost", "127.0.0.1", "::1"}
@@ -88,19 +91,63 @@ class McpMgr:
         new_tool = FunctionTool.from_function(fn, name=tool_name, description=tool_desc)
         self.mcp.add_tool(new_tool)
 
-    def add_tool_dynamic(self, tool_info: ToolsInfo):
+    def add_tool_dynamic(self, tool_info: ToolsInfo, tool_name: str | None = None,
+                         tags: set[str] | None = None):
+        """注册一个 tool。*tool_name* 为 None 时用 ``tool_info.name``。
+
+        调用方（如 ``load_tools_info``）可以传入带 router 前缀的最终名字，
+        以及 router 的 tags（MCP 客户端可用 tag 过滤/分组）。
+        """
+        final_name = tool_name or tool_info.name
         if tool_info.param_model is not None:
             ModelType = tool_info.param_model
             @unpack_model(ModelType)
             async def callback_func(**params):
                 return await tool_info.callback(ModelType.model_validate(params))
-            self.mcp.tool(name_or_fn=callback_func, name=tool_info.name, description=tool_info.description)
+            self.mcp.tool(name_or_fn=callback_func, name=final_name,
+                          description=tool_info.description, tags=tags)
         else:
-            self.mcp.tool(name_or_fn=tool_info.callback, name=tool_info.name, description=tool_info.description)
+            self.mcp.tool(name_or_fn=tool_info.callback, name=final_name,
+                          description=tool_info.description, tags=tags)
 
-    def load_tools_info(self, tools_info: list[ToolsInfo]):
+    def load_tools_info(self, tools_info: list[ToolsInfo], *, prefix: str = "",
+                        tags: set[str] | None = None):
+        """注册一组 tool，可带 router 前缀。
+
+        ``prefix`` 会被拼到每个 tool 名的前面（``<prefix>_<name>``），与 FastAPI 把
+        router 的 prefix 拼进 path 一致；空串（默认）保持旧行为，只注册裸名。
+        重复的名字（同一 prefix 下同名，或与其他 router 撞名）会被跳过并告警，
+        不会静默覆盖已注册的 tool。
+        """
+        prefix = prefix.strip("_/")
         for tool_info in tools_info:
-            self.add_tool_dynamic(tool_info)
+            final_name = f"{prefix}_{tool_info.name}" if prefix else tool_info.name
+            if self._has_tool(final_name):
+                logger.warning(
+                    "MCP tool '%s' (from router prefix '%s') already registered — skipping duplicate",
+                    final_name, prefix,
+                )
+                continue
+            self.add_tool_dynamic(tool_info, tool_name=final_name, tags=tags)
+
+    def _has_tool(self, name: str) -> bool:
+        """该名字是否已注册（兼容 fastmcp 2.x/3.x/4.x 的注册表位置）。"""
+        # fastmcp 4.x：LocalProvider._components 是 {type:name@ver: Component} 的 dict
+        provider = getattr(self.mcp, "_local_provider", None)
+        if provider is not None:
+            components = getattr(provider, "_components", None)
+            if isinstance(components, dict):
+                return any(key.startswith(f"tool:{name}@") for key in components)
+            table = getattr(provider, "_tools", None)
+            if isinstance(table, dict):
+                return name in table
+        # 旧版 fastmcp：_tool_manager._tools
+        tool_manager = getattr(self.mcp, "_tool_manager", None)
+        if tool_manager is not None:
+            table = getattr(tool_manager, "_tools", None)
+            if isinstance(table, dict):
+                return name in table
+        return False
 
     def run(self, port: int|None = None, host: str = "0.0.0.0"):
         """ 

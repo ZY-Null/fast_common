@@ -52,7 +52,12 @@ def mcp_main(args: McpServiceType, routers: list[ApiRouterInfo]):
     mcp_instance = McpMgr()
     """ get all mcp intf """
     for router in routers:
-        mcp_instance.load_tools_info(router.tools)
+        # 把 router 的 prefix 拼进 tool 名（与 FastAPI 的 path 前缀一致），
+        # 这样 MCP 客户端在扁平工具列表里也能看出工具属于哪个 router。
+        # 前缀取 prefix 的最后一段（/icenter_app -> icenter_app），避免 /a/b 这种多级前缀
+        # 把名字拉得过长。
+        prefix = router.prefix.strip("/").split("/")[-1].replace("-", "_")
+        mcp_instance.load_tools_info(router.tools, prefix=prefix, tags=set(router.tags or ()))
         
     mcp_instance.run_mcp_service(*args.model_dump().values())
 

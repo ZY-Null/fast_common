@@ -120,11 +120,18 @@ async def my_tool(**params):
 | 方法 | 说明 |
 | --- | --- |
 | `add_tools(fn, tool_name, tool_desc)` | 直接按函数签名注册一个 tool |
-| `add_tool_dynamic(tool_info)` | 按 `ToolsInfo` 注册；带 `param_model` 时自动展开 |
-| `load_tools_info(tools_info)` | 批量注册（`router.tools` 直接丢进来） |
+| `add_tool_dynamic(tool_info, tool_name=None, tags=None)` | 按 `ToolsInfo` 注册；带 `param_model` 时自动展开 |
+| `load_tools_info(tools_info, *, prefix="", tags=None)` | 批量注册；`prefix` 会拼成 `<prefix>_<name>`，`tags` 透传给 fastmcp |
 | `run(port=None, host="0.0.0.0")` | 以 `streamable-http` 启动，端口默认 10086 |
 | `run_mcp_service(transport, port=None, host="0.0.0.0")` | `stdio` / `sse` / `streamable-http` 三选一 |
 | `delete_tool(name)` | 运行时移除 tool |
+
+`load_tools_info` 的 `prefix` 与 FastAPI 把 router 的 prefix 拼进 path 对应：
+`load_tools_info(router.tools, prefix="calc")` 会把 `calc_add` 注册成 `calc_calc_add`，
+客户端在扁平的 tool 列表里也能看出工具属于哪个 router。`start_server.run_service`
+会自动取 `router.prefix` 的最后一段作为前缀（`/icenter_app` → `icenter_app`），
+并把 `router.tags` 作为 fastmcp tags 传下去（出现在 tools/list 的
+`_meta.fastmcp.tags` 里）。重名 tool 会被跳过并打 warning，不会静默覆盖。
 
 `delete_tool` 在 fastmcp 2.x / 3.x / 4.x 上都能用：优先调 `FastMCP.remove_tool`，
 没有就退到 `_local_provider.remove_tool`（3.x/4.x 把注册表搬进了 provider），
